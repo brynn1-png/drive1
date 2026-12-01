@@ -79,6 +79,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         cardIds: [...document.querySelectorAll('#image-board-grid .image-board-card')].map((node) => node.dataset.fileId),
         gridRight: document.getElementById('image-board-grid').getBoundingClientRect().right,
         cardRights: [...document.querySelectorAll('#image-board-grid .image-board-card')].map((card) => card.getBoundingClientRect().right),
+        gridActionsInPreview: [...document.querySelectorAll('#image-board-grid .image-board-card')].every((card) => {
+          const preview = card.querySelector('.image-board-preview').getBoundingClientRect();
+          const actions = card.querySelector('.image-board-card-actions').getBoundingClientRect();
+          return actions.top >= preview.top && actions.bottom <= preview.bottom;
+        }),
         viewport: document.documentElement.clientWidth,
       };
     })()`);
@@ -120,6 +125,64 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     })()`);
     const boardImageFit = await evaluate(`getComputedStyle(document.querySelector('.image-board-canvas-card img')).objectFit`);
     await capture(`board-${viewportWidth}`);
+
+    if (viewportWidth >= 1000) {
+      const hoverPoint = await evaluate(`(() => { const r = document.querySelector('.image-board-canvas-card').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hoverPoint.x, y: hoverPoint.y });
+      await sleep(200);
+      const boardDownload = await evaluate(`(() => {
+        const card = document.querySelector('.image-board-canvas-card');
+        const button = card?.querySelector('.image-board-canvas-download');
+        if (!button) return { exists: false };
+        Gallery.downloadFile = (storagePath, filename) => { window.__boardDownload = { storagePath, filename }; };
+        button.click();
+        return { exists: true, opacity: getComputedStyle(button).opacity, call: window.__boardDownload };
+      })()`);
+      if (!boardDownload.exists || boardDownload.opacity !== '1' || !boardDownload.call?.filename) {
+        throw new Error(`Desktop Board download action failed: ${JSON.stringify(boardDownload)}`);
+      }
+    } else {
+      const touchPoint = await evaluate(`(() => {
+        const card = document.querySelector('.image-board-canvas-card');
+        const r = card.getBoundingClientRect();
+        const x = r.x + r.width / 2;
+        const y = r.y + r.height / 2;
+        card.dispatchEvent(new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          isPrimary: true,
+          button: 0,
+          buttons: 1,
+          clientX: x,
+          clientY: y,
+        }));
+        return { x, y };
+      })()`);
+      await sleep(550);
+      const longPress = await evaluate(`(() => {
+        const menu = document.getElementById('image-board-context-menu');
+        if (!menu) return { exists: false };
+        Gallery.downloadFile = (storagePath, filename) => { window.__boardDownload = { storagePath, filename }; };
+        const visible = !menu.classList.contains('hidden');
+        document.getElementById('image-board-context-download')?.click();
+        window.dispatchEvent(new PointerEvent('pointerup', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          isPrimary: true,
+          button: 0,
+          clientX: ${touchPoint.x},
+          clientY: ${touchPoint.y},
+        }));
+        return { exists: true, visible, call: window.__boardDownload };
+      })()`);
+      if (!longPress.exists || !longPress.visible || !longPress.call?.filename) {
+        throw new Error(`Mobile Board long-press download failed: ${JSON.stringify(longPress)}`);
+      }
+    }
+    if (!route.gridActionsInPreview) throw new Error(`Grid actions still squeeze metadata: ${JSON.stringify(route)}`);
 
     const paste = await evaluate(`(() => {
       Upload.calls.length = 0;

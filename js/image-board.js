@@ -17,6 +17,7 @@ const ImageBoard = {
   _keyboardTimers: new Map(),
   _saveChains: new Map(),
   _saveVersions: new Map(),
+  _contextFile: null,
 
   init() {
     if (this._initialized) return;
@@ -29,6 +30,16 @@ const ImageBoard = {
     document.getElementById('image-board-zoom-reset')?.addEventListener('click', () => this.setZoom(1));
     document.getElementById('image-board-zoom-in')?.addEventListener('click', () => this.setZoom(this.zoom + 0.25));
     document.getElementById('image-board-canvas-viewport')?.addEventListener('pointerdown', (event) => this._startPan(event));
+    document.getElementById('image-board-context-download')?.addEventListener('click', () => {
+      if (this._contextFile) Gallery.downloadFile(this._contextFile.storage_path, this._contextFile.filename);
+      this._hideContextMenu();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!event.target.closest('#image-board-context-menu')) this._hideContextMenu();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') this._hideContextMenu();
+    });
 
     const input = document.getElementById('image-board-input');
     input.addEventListener('change', () => {
@@ -251,7 +262,18 @@ const ImageBoard = {
       image.draggable = false;
       const caption = document.createElement('span');
       caption.textContent = file.filename;
-      card.append(image, caption);
+      const download = document.createElement('button');
+      download.type = 'button';
+      download.className = 'image-board-canvas-download';
+      download.title = 'Download';
+      download.setAttribute('aria-label', `Download ${file.filename}`);
+      download.textContent = '↓';
+      download.addEventListener('pointerdown', (event) => event.stopPropagation());
+      download.addEventListener('click', (event) => {
+        event.stopPropagation();
+        Gallery.downloadFile(file.storage_path, file.filename);
+      });
+      card.append(image, caption, download);
       for (const corner of ['nw', 'ne', 'sw', 'se']) {
         const handle = document.createElement('span');
         handle.className = `image-board-resize-handle handle-${corner}`;
@@ -260,6 +282,7 @@ const ImageBoard = {
         card.appendChild(handle);
       }
       card.addEventListener('pointerdown', (event) => this._startCardInteraction(event, file.id));
+      card.addEventListener('contextmenu', (event) => event.preventDefault());
       card.addEventListener('keydown', (event) => this._handleCardKeydown(event, file.id));
       card.addEventListener('focus', () => this._bringToFront(card));
       canvas.appendChild(card);
@@ -283,10 +306,28 @@ const ImageBoard = {
     const start = { ...this.layouts.get(fileId) };
     const startX = event.clientX;
     const startY = event.clientY;
+    const isTouch = event.pointerType === 'touch';
+    let moved = false;
+    let longPressed = false;
+    let longPressTimer = null;
     this._bringToFront(card);
     card.focus({ preventScroll: true });
 
+    if (isTouch && !corner) {
+      longPressTimer = setTimeout(() => {
+        longPressed = true;
+        const file = this.files.find((item) => item.id === fileId);
+        if (file) this._showContextMenu(file, startX, startY);
+      }, 450);
+    }
+
     const move = (moveEvent) => {
+      const screenDx = moveEvent.clientX - startX;
+      const screenDy = moveEvent.clientY - startY;
+      if (!moved && Math.hypot(screenDx, screenDy) < (isTouch ? 8 : 1)) return;
+      moved = true;
+      clearTimeout(longPressTimer);
+      if (longPressed) return;
       const dx = (moveEvent.clientX - startX) / this.zoom;
       const dy = (moveEvent.clientY - startY) / this.zoom;
       const changed = corner
@@ -297,14 +338,34 @@ const ImageBoard = {
       this._applyCardGeometry(card, layout);
     };
     const end = () => {
+      clearTimeout(longPressTimer);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
-      void this._persistLayouts([fileId]);
+      if (moved && !longPressed) void this._persistLayouts([fileId]);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end, { once: true });
     window.addEventListener('pointercancel', end, { once: true });
+  },
+
+  _showContextMenu(file, clientX, clientY) {
+    const menu = document.getElementById('image-board-context-menu');
+    if (!menu) return;
+    this._contextFile = file;
+    menu.classList.remove('hidden');
+    const left = Math.max(8, Math.min(clientX, window.innerWidth - 170));
+    const top = Math.max(8, Math.min(clientY, window.innerHeight - 60));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    document.getElementById('image-board-context-download')?.focus({ preventScroll: true });
+  },
+
+  _hideContextMenu() {
+    const menu = document.getElementById('image-board-context-menu');
+    if (!menu || menu.classList.contains('hidden')) return;
+    menu.classList.add('hidden');
+    this._contextFile = null;
   },
 
   _handleCardKeydown(event, fileId) {
