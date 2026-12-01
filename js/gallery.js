@@ -6,6 +6,14 @@
  */
 
 const Gallery = {
+  openImage(url, alt) {
+    this._openLightbox(url, alt);
+  },
+
+  downloadFile(storagePath, filename) {
+    return this._downloadFile(storagePath, filename);
+  },
+
   /* ------------------------------------------------------------------ */
   /*  Main render                                                         */
   /* ------------------------------------------------------------------ */
@@ -79,7 +87,7 @@ const Gallery = {
       img.onerror = () => { preview.innerHTML = `<span class="file-icon">${this._getIcon(file.file_type)}</span>`; };
       preview.appendChild(img);
       // Click preview to open lightbox
-      preview.addEventListener('click', () => this._openLightbox(publicUrl, file.filename));
+      preview.addEventListener('click', () => this.openImage(publicUrl, file.filename));
       preview.style.cursor = 'zoom-in';
     } else if (isPdf) {
       preview.innerHTML = `<span class="file-icon">${this._getIcon(file.file_type)}</span>`;
@@ -190,8 +198,8 @@ const Gallery = {
         e.stopPropagation();
         const action = btn.dataset.action;
 
-        if (action === 'download') this._downloadFile(file.storage_path, file.filename);
-        if (action === 'preview')  this._openLightbox(publicUrl, file.filename);
+        if (action === 'download') this.downloadFile(file.storage_path, file.filename);
+        if (action === 'preview')  this.openImage(publicUrl, file.filename);
         if (action === 'open')     this._openFile(file.storage_path, file.filename);
         if (action === 'delete')   App.deleteFile(file);
         if (action === 'move')     App.openMoveModal(file);

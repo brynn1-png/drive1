@@ -52,6 +52,10 @@ Auth + Storage). No backend server, no build step, no framework.
   - [[app.js]] — `App`: entry point, view routing, global UI wiring
   - [[upload.js]] — file upload pipeline (drag-drop, progress, Storage → DB)
   - [[gallery.js]] — file grid/list rendering, lightbox, download/delete/move
+  - `js/image-board-core.js` — pure clipboard naming/filtering, default placement,
+    and aspect-ratio move/resize geometry helpers
+  - `js/image-board.js` — Image Board grid/canvas rendering, paste capture,
+    pan/zoom, drag/resize, and persistent layout coordination
   - [[folders.js]] — folder sidebar, breadcrumb, "move file" modal
   - [[notes.js]] — Notes feature (CRUD + auto-save editor)
   - [[tasks.js]] — Tasks feature, grouped by project
@@ -71,6 +75,7 @@ Auth + Storage). No backend server, no build step, no framework.
   - `008_note_share_permissions.sql` — view/edit sharing permissions
   - `009_file_shares.sql` — in-app file sharing
   - `010_note_rich_content.sql` — nullable `notes.content_delta` for formatted notes
+  - `011_image_board_layouts.sql` — per-user image position and size persistence
 
 Migrations are **not applied automatically** — there's no CLI/CI wiring. Any new
 `NNN_*.sql` file must be pasted into the Supabase Dashboard → SQL Editor and run by hand.
@@ -90,6 +95,7 @@ have RLS enabled with `select/insert/update/delete` policies scoped to `auth.uid
 | `note_shares` | read-access grants for notes | `note_id` (FK), `owner_user_id`, `shared_with_user_id` (unique pair) | [[007_note_shares.sql]] |
 | `profiles` | mirrors `auth.users(id, email)` into `public` so it's queryable via RLS | `email`, `created_at`; kept in sync by an `on_auth_user_created` trigger | [[006_add_admin.sql]] |
 | `admins` | allow-list of user IDs with elevated read access | `user_id`; **no insert/update/delete policy** — only editable from the SQL Editor / service role, so a client can never self-promote | [[006_add_admin.sql]] |
+| `image_board_layouts` | one freeform Board rectangle per owned image | `file_id` (PK/FK), `x`, `y`, `width`, `height`; cascades when the file is deleted | `011_image_board_layouts.sql` |
 
 All `user_id` columns + RLS policies were added in [[003_add_auth.sql]].
 
@@ -99,8 +105,14 @@ work for previews); `files.storage_path` points into it.
 ## Key features
 
 - **Files**: upload (drag-drop or picker, via [[upload.js]]), grid/list view
-  ([[gallery.js]]), folders ([[folders.js]]), move, download, delete, image lightbox
-  preview.
+  ([[gallery.js]]), folders ([[folders.js]]), move, download, and delete. Image
+  files are intentionally filtered out here and live in Image Board instead.
+- **Image Board** (`js/image-board.js`): all owned images across folders in one
+  newest-first Grid or a freeform Board. Images can be pasted while the page is
+  focused, added with the image picker, previewed, downloaded, deleted, moved,
+  resized, panned, and zoomed. Geometry is saved in Supabase; only the last-used
+  Grid/Board preference stays in local storage. Browsers do not permit silent
+  clipboard monitoring, so paste always requires an explicit Ctrl/Cmd+V action.
 - **Notes** ([[notes.js]]): card grid → editor modal with Expand / Restore, in-note
   Find, bold, highlight, and 500ms auto-save; pin-to-top; per-note checklist (backed by
   `tasks.note_id`). On phone and tablet widths, Tools and Checklist start collapsed
@@ -145,6 +157,9 @@ work for previews); `files.storage_path` points into it.
   admin panel will work in a given environment.
 - [[007_note_shares.sql]] must be run manually too — until it's applied, the Share
   page will show "Failed to load shares" because `note_shares` doesn't exist yet.
+- `011_image_board_layouts.sql` must be run manually before Board mode can save or
+  restore positions. Grid mode and existing images remain available if layout
+  loading fails.
 - Opening `profiles` to all authenticated users (for the Share picker) means every
   registered user's email is visible to every signed-in user. Fine for a trusted
   personal app; revisit with a narrower search RPC if that ever becomes a concern.

@@ -79,6 +79,19 @@ create table if not exists file_shares (
   unique (file_id, shared_with_user_id)
 );
 
+-- Image Board layouts (see supabase/migrations/011_image_board_layouts.sql)
+create table if not exists image_board_layouts (
+  file_id uuid primary key references files(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  x double precision not null,
+  y double precision not null,
+  width double precision not null,
+  height double precision not null,
+  updated_at timestamptz not null default now(),
+  check (width > 0),
+  check (height > 0)
+);
+
 -- Indexes for performance
 create index if not exists idx_files_user_id on files(user_id);
 create index if not exists idx_files_folder on files(folder);
@@ -96,6 +109,7 @@ create index if not exists idx_projects_name on projects(name);
 create index if not exists idx_note_shares_note_id on note_shares(note_id);
 create index if not exists idx_note_shares_shared_with on note_shares(shared_with_user_id);
 create index if not exists idx_note_shares_owner on note_shares(owner_user_id);
+create index if not exists idx_image_board_layouts_user_id on image_board_layouts(user_id);
 
 -- ============================================================
 -- Row Level Security (RLS)
@@ -107,6 +121,7 @@ alter table notes enable row level security;
 alter table tasks enable row level security;
 alter table projects enable row level security;
 alter table note_shares enable row level security;
+alter table image_board_layouts enable row level security;
 
 -- Files policies
 create policy "Users can view their own files" on files
@@ -117,6 +132,40 @@ create policy "Users can update their own files" on files
   for update using (auth.uid() = user_id);
 create policy "Users can delete their own files" on files
   for delete using (auth.uid() = user_id);
+
+-- Security-definer helper used by file sharing and Image Board layout RLS.
+create or replace function public.is_file_owner(file_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.files
+    where files.id = file_id
+      and files.user_id = auth.uid()
+  );
+$$;
+
+-- Image Board layout policies
+create policy "Users can view their own image layouts" on image_board_layouts
+  for select using (user_id = auth.uid());
+create policy "Users can insert their own image layouts" on image_board_layouts
+  for insert with check (
+    user_id = auth.uid()
+    and public.is_file_owner(file_id)
+  );
+create policy "Users can update their own image layouts" on image_board_layouts
+  for update using (
+    user_id = auth.uid()
+    and public.is_file_owner(file_id)
+  ) with check (
+    user_id = auth.uid()
+    and public.is_file_owner(file_id)
+  );
+create policy "Users can delete their own image layouts" on image_board_layouts
+  for delete using (user_id = auth.uid());
 
 -- Folders policies
 create policy "Users can view their own folders" on folders

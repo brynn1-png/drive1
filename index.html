@@ -330,6 +330,10 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             <span>All Files</span>
           </button>
+          <button class="nav-item" data-view="image-board">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            <span>Image Board</span>
+          </button>
           <button class="nav-item" data-view="notes">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
             <span>Notes</span>
@@ -479,6 +483,59 @@
           <div>Loading your files...</div>
         </div>
       </div>
+
+      <!-- ==================== Image Board View ==================== -->
+      <section class="app-view hidden" id="image-board-view" aria-label="Image Board">
+        <header class="top-bar image-board-header">
+          <h2 class="view-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            Image Board
+          </h2>
+          <div class="top-bar-controls image-board-actions">
+            <div class="view-toggle" role="group" aria-label="Image Board view">
+              <button class="view-btn active" id="image-board-grid-btn" type="button" aria-pressed="true" title="Grid view">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                <span>Grid</span>
+              </button>
+              <button class="view-btn" id="image-board-canvas-btn" type="button" aria-pressed="false" title="Board view">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h6v6H4zM14 3h7v5h-7zM3 15h8v6H3zM15 12h6v9h-6z"/></svg>
+                <span>Board</span>
+              </button>
+            </div>
+            <label class="btn btn-primary icon-btn-mobile" for="image-board-input" id="image-board-add-label" role="button" tabindex="0">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="btn-label">Add Image</span>
+            </label>
+            <input id="image-board-input" type="file" accept="image/*" multiple hidden aria-label="Select images to add">
+          </div>
+        </header>
+
+        <div class="image-board-content">
+          <div class="image-board-paste-hint" id="image-board-paste-hint">
+            <span>Paste an image anywhere on this page</span>
+            <kbd>Ctrl</kbd><span>+</span><kbd>V</kbd>
+          </div>
+          <div class="file-count" id="image-board-count" aria-live="polite"></div>
+          <div class="image-board-grid" id="image-board-grid" role="list" aria-label="Saved images"></div>
+          <div class="image-board-canvas-viewport hidden" id="image-board-canvas-viewport">
+            <div class="image-board-canvas" id="image-board-canvas" aria-label="Freeform image board"></div>
+            <div class="image-board-zoom" aria-label="Board zoom controls">
+              <button type="button" id="image-board-zoom-out" aria-label="Zoom out">−</button>
+              <button type="button" id="image-board-zoom-reset" aria-label="Reset zoom">100%</button>
+              <button type="button" id="image-board-zoom-in" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div class="empty-state hidden" id="image-board-empty" role="status">
+            <div class="empty-icon" aria-hidden="true">▧</div>
+            <div class="empty-title">No images yet</div>
+            <div class="empty-subtitle">Paste an image or choose Add Image to begin.</div>
+          </div>
+          <div class="loading-state hidden" id="image-board-loading" role="status">
+            <div class="spinner" aria-hidden="true"></div>
+            <div>Loading images…</div>
+          </div>
+        </div>
+      </section>
 
       <!-- ==================== Notes View ==================== -->
       <section class="app-view hidden" id="notes-view" aria-label="Notes">
@@ -779,6 +836,8 @@
   <script src="js/folders.js"></script>
   <script src="js/projects.js"></script>
   <script src="js/upload.js"></script>
+  <script src="js/image-board-core.js"></script>
+  <script src="js/image-board.js"></script>
   <script src="js/note-format.js"></script>
   <script src="js/notes.js"></script>
   <script src="js/tasks.js"></script>

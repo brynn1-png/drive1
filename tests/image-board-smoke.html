@@ -1,0 +1,162 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="../css/style.css">
+  <style>.hidden { display: none !important; }</style>
+</head>
+<body data-view="files">
+  <aside id="sidebar" class="sidebar">
+    <button id="sidebar-collapse-btn"></button>
+    <nav id="app-nav">
+      <button class="nav-item active" data-view="files">All Files</button>
+      <button class="nav-item" data-view="image-board">Image Board</button>
+      <button class="nav-item" data-view="notes">Notes</button>
+      <button class="nav-item" data-view="tasks">Tasks</button>
+      <button class="nav-item" data-view="share">Share</button>
+    </nav>
+    <button id="user-info" data-view="settings"></button>
+  </aside>
+  <button id="sidebar-expand-tab"></button>
+
+  <main class="main-content">
+    <div id="files-view-wrapper">
+      <input id="search-input">
+      <div id="file-count"></div>
+      <div id="files-container"></div>
+      <div id="empty-state" class="hidden"></div>
+      <div id="files-empty-title"></div>
+      <div id="files-empty-subtitle"></div>
+      <button id="files-empty-upload"></button>
+      <button id="files-empty-clear-search"></button>
+    </div>
+
+    <section id="image-board-view" class="app-view hidden">
+      <header class="top-bar image-board-header">
+        <h2 class="view-title">Image Board</h2>
+        <div class="image-board-actions">
+          <div class="view-toggle">
+            <button id="image-board-grid-btn" aria-pressed="true">Grid</button>
+            <button id="image-board-canvas-btn" aria-pressed="false">Board</button>
+          </div>
+          <label for="image-board-input">Add Image</label>
+          <input id="image-board-input" type="file" accept="image/*" multiple hidden>
+        </div>
+      </header>
+      <div class="image-board-content">
+        <div id="image-board-paste-hint" class="image-board-paste-hint">Paste an image here with Ctrl+V, or choose Add Image.</div>
+        <div id="image-board-count" class="file-count"></div>
+        <div id="image-board-grid" class="image-board-grid"></div>
+        <div id="image-board-canvas-viewport" class="image-board-canvas-viewport hidden">
+          <div id="image-board-canvas" class="image-board-canvas"></div>
+          <div class="image-board-zoom">
+            <button id="image-board-zoom-out">−</button>
+            <button id="image-board-zoom-reset">100%</button>
+            <button id="image-board-zoom-in">+</button>
+          </div>
+        </div>
+        <div id="image-board-empty" class="empty-state hidden">Paste an image or choose Add Image to begin.</div>
+        <div id="image-board-loading" class="loading-state hidden">Loading images…</div>
+      </div>
+    </section>
+
+    <section id="notes-view" class="hidden"></section>
+    <section id="tasks-view" class="hidden"></section>
+    <section id="share-view" class="hidden"></section>
+    <section id="settings-view" class="hidden"></section>
+  </main>
+  <button id="fab-btn"></button>
+  <div id="toast-container"></div>
+
+  <div id="lightbox" class="hidden"><button id="lightbox-close"></button><img id="lightbox-img"></div>
+
+  <script>
+    const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml', 'image/bmp'];
+    const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
+    const ownedFiles = [
+      { id: 'newest-image', user_id: 'me', filename: 'newest.png', storage_path: 'root/newest.png', size: 100, file_type: 'image/png', folder: 'root', created_at: '2026-12-02T12:00:00Z' },
+      { id: 'document', user_id: 'me', filename: 'notes.pdf', storage_path: 'root/notes.pdf', size: 200, file_type: 'application/pdf', folder: 'root', created_at: '2026-12-02T11:00:00Z' },
+      { id: 'older-image', user_id: 'me', filename: 'older.jpg', storage_path: 'archive/older.jpg', size: 300, file_type: 'image/jpeg', folder: 'archive', created_at: '2026-12-01T12:00:00Z' },
+    ];
+    const sharedImage = { id: 'shared-image', filename: 'shared.webp', storage_path: 'root/shared.webp', size: 50, file_type: 'image/webp', created_at: '2026-12-02T13:00:00Z' };
+    let layoutRows = [{ file_id: 'newest-image', x: 300, y: 180, width: 320, height: 160, updated_at: 'saved' }];
+    const DB = {
+      upsertCalls: [],
+      failNextUpsert: false,
+      failLayoutLoad: false,
+      deferSaves: false,
+      pendingSaves: [],
+      getImageFiles: async () => ownedFiles.filter((file) => IMAGE_TYPES.includes(file.file_type)),
+      getImageBoardLayouts: async () => {
+        if (DB.failLayoutLoad) throw new Error('layout load failed');
+        return layoutRows.map((row) => ({ ...row }));
+      },
+      upsertImageBoardLayouts: async (rows) => {
+        DB.upsertCalls.push(rows.map((row) => ({ ...row })));
+        if (DB.deferSaves) {
+          return new Promise((resolve, reject) => DB.pendingSaves.push({ rows: rows.map((row) => ({ ...row })), resolve, reject }));
+        }
+        if (DB.failNextUpsert) {
+          DB.failNextUpsert = false;
+          throw new Error('layout save failed');
+        }
+        for (const row of rows) {
+          const saved = { ...row, updated_at: 'saved-now' };
+          const index = layoutRows.findIndex((layout) => layout.file_id === row.file_id);
+          if (index >= 0) layoutRows[index] = saved;
+          else layoutRows.push(saved);
+        }
+        return rows.map((row) => ({ ...row, updated_at: 'saved-now' }));
+      },
+      getFiles: async () => [...ownedFiles],
+      getSharedFilesWithMe: async () => [{ file_id: sharedImage.id, owner_user_id: 'other', permission: 'view', created_at: sharedImage.created_at, files: sharedImage }],
+      getUsers: async () => [{ id: 'other', email: 'other@example.com' }],
+      getFolders: async () => [],
+      getTotalSize: async () => 0,
+    };
+    const Storage = {
+      getPublicUrl: (path) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="%23688b78"/><text x="2" y="14" font-size="6">${path}</text></svg>`)}`,
+      downloadFile: async () => new Blob(),
+      deleteFile: async () => {},
+    };
+    const Upload = {
+      calls: [],
+      enqueue(files, options) { this.calls.push({ files: files.map((file) => ({ name: file.name, type: file.type, size: file.size })), options }); },
+      init() {},
+    };
+    const Auth = { getUserId: () => 'me', init: async () => {} };
+    const Confirm = { show: async () => false };
+    const Folders = { render() {}, renderBreadcrumb() {}, showMoveModal() {} };
+    const Notes = { load() {}, createNote() {} };
+    const Tasks = { load() {}, showCreateModal() {} };
+    const Share = { load() {} };
+    const Admin = { load() {} };
+    const Projects = { load: async () => {}, showCreateModal() {} };
+    const supabaseClient = {};
+
+    const realDocumentAddEventListener = document.addEventListener.bind(document);
+    document.addEventListener = (type, listener, options) => {
+      if (type === 'DOMContentLoaded') return;
+      realDocumentAddEventListener(type, listener, options);
+    };
+  </script>
+  <script src="../js/image-board-core.js"></script>
+  <script src="../js/gallery.js"></script>
+  <script src="../js/image-board.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+    document.addEventListener = realDocumentAddEventListener;
+    if (typeof ImageBoard !== 'undefined') {
+      const visualMode = new URLSearchParams(location.search).get('visual');
+      if (visualMode === 'grid' || visualMode === 'board') localStorage.setItem('image-board-view', visualMode);
+      ImageBoard.init();
+      if (visualMode) {
+        document.body.classList.toggle('sidebar-open', innerWidth > 768);
+        App.navigateToView('image-board');
+      }
+      window.__smokeReady = true;
+    }
+  </script>
+</body>
+</html>

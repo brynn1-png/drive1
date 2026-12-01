@@ -78,7 +78,7 @@ function friendlyError(err) {
 const App = {
   state: {
     currentFolder: 'root',
-    currentView:   'files', // 'files' | 'notes' | 'tasks' | 'share' | 'settings'
+    currentView:   'files', // 'files' | 'image-board' | 'notes' | 'tasks' | 'share' | 'settings'
     searchQuery:   '',
     sortBy:        'created_at',
     sortOrder:     'desc',
@@ -118,6 +118,7 @@ const App = {
 
     this._initControls();
     Upload.init();
+    ImageBoard.init();
     await Projects.load();
     // Preloaded (not just on-visit) so Tasks can resolve note badges
     // even if the user hasn't opened the Notes tab this session.
@@ -413,6 +414,14 @@ const App = {
     }
   },
 
+  async refreshActiveView() {
+    if (this.state.currentView === 'image-board' && typeof ImageBoard !== 'undefined') {
+      await ImageBoard.load();
+      return;
+    }
+    await this.refresh();
+  },
+
   async _loadFiles() {
     const { searchQuery, currentFolder, sortBy, sortOrder } = this.state;
     // When searching, look across all folders
@@ -452,7 +461,7 @@ const App = {
       }
     }
 
-    return files;
+    return files.filter((file) => !IMAGE_TYPES.includes(file.file_type));
   },
 
   async _loadFolders() {
@@ -517,12 +526,14 @@ const App = {
     }
 
     const isFiles = view === 'files';
+    const isImageBoard = view === 'image-board';
     document.body.dataset.view = view;
     const fabBtn = document.getElementById('fab-btn');
-    if (fabBtn) fabBtn.inert = view === 'share' || view === 'settings';
+    if (fabBtn) fabBtn.inert = isImageBoard || view === 'share' || view === 'settings';
 
     // Toggle main view containers
     document.getElementById('files-view-wrapper').classList.toggle('hidden', !isFiles);
+    document.getElementById('image-board-view').classList.toggle('hidden', !isImageBoard);
     document.getElementById('notes-view').classList.toggle('hidden', view !== 'notes');
     document.getElementById('tasks-view').classList.toggle('hidden', view !== 'tasks');
     document.getElementById('share-view').classList.toggle('hidden', view !== 'share');
@@ -531,6 +542,7 @@ const App = {
     this.closeSidebar();
 
     // Load data for the view
+    if (isImageBoard) ImageBoard.load();
     if (view === 'notes') Notes.load();
     if (view === 'tasks') Tasks.load();
     if (view === 'share') Share.load();
@@ -579,7 +591,7 @@ const App = {
         DB.deleteFile(file.id),
       ]);
       Toast.show(`"${file.filename}" deleted.`, 'success');
-      await this.refresh();
+      await this.refreshActiveView();
     } catch (err) {
       console.error(err);
       Toast.show(`Failed to delete "${file.filename}": ${friendlyError(err)}`, 'error');

@@ -30,7 +30,7 @@ const Upload = {
     }
     fileInput.addEventListener('change', (e) => {
       if (e.target.files.length > 0) {
-        this._enqueue(Array.from(e.target.files));
+        this.enqueue(Array.from(e.target.files));
         fileInput.value = ''; // reset so same file can be re-uploaded
       }
     });
@@ -63,7 +63,7 @@ const Upload = {
       overlay.classList.add('hidden');
 
       const files = Array.from(e.dataTransfer.files);
-      if (files.length > 0) this._enqueue(files);
+      if (files.length > 0) this.enqueue(files);
     });
   },
 
@@ -71,8 +71,8 @@ const Upload = {
   /*  Queue management                                                    */
   /* ------------------------------------------------------------------ */
 
-  _enqueue(files) {
-    this._queue.push(...files);
+  enqueue(files, { folder = App.state.currentFolder } = {}) {
+    this._queue.push(...files.map((file) => ({ file, folder })));
     this._batchTotal += files.length;
     if (!this._isUploading) this._processQueue();
   },
@@ -87,8 +87,8 @@ const Upload = {
     }
 
     this._isUploading = true;
-    const file = this._queue.shift();
-    await this._uploadOne(file);
+    const { file, folder } = this._queue.shift();
+    await this._uploadOne(file, folder);
     this._batchDone++;
     this._processQueue(); // process next
   },
@@ -97,15 +97,16 @@ const Upload = {
   /*  Single file upload                                                  */
   /* ------------------------------------------------------------------ */
 
-  async _uploadOne(file) {
+  async _uploadOne(file, folder) {
     // Validate size
     if (file.size > MAX_FILE_SIZE_BYTES) {
       Toast.show(`"${file.name}" exceeds the 50 MB limit.`, 'error');
       return;
     }
 
-    const folder = App.state.currentFolder;
     const storagePath = Storage.buildStoragePath(folder, file.name);
+    let stored = false;
+    let recorded = false;
 
     // Show progress overlay
     this._showProgress(file.name, 0);
@@ -115,6 +116,7 @@ const Upload = {
       await Storage.uploadFile(storagePath, file, (percent) => {
         this._showProgress(file.name, percent);
       });
+      stored = true;
 
       // 2. Save metadata to database
       await DB.insertFile({
@@ -124,13 +126,22 @@ const Upload = {
         file_type:    file.type || 'application/octet-stream',
         folder:       folder,
       });
+      recorded = true;
 
-      Toast.show(`"${file.name}" uploaded successfully.`, 'success');
+      const destination = IMAGE_TYPES.includes(file.type) ? ' and added to Image Board' : '';
+      Toast.show(`"${file.name}" uploaded successfully${destination}.`, 'success');
 
       // 3. Refresh the file list
-      await App.refresh();
+      await App.refreshActiveView();
 
     } catch (err) {
+      if (stored && !recorded) {
+        try {
+          await Storage.deleteFile(storagePath);
+        } catch (cleanupError) {
+          console.error('Failed to clean up uploaded object after metadata error:', cleanupError);
+        }
+      }
       console.error(err);
       Toast.show(`Failed to upload "${file.name}": ${friendlyError(err)}`, 'error');
     }

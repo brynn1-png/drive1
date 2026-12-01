@@ -56,6 +56,49 @@ const DB = {
     return data || [];
   },
 
+  async getImageFiles() {
+    const { data, error } = await supabaseClient
+      .from('files')
+      .select('*')
+      .eq('user_id', this._uid())
+      .in('file_type', IMAGE_TYPES)
+      .order('created_at', { ascending: false });
+
+    if (error) throw new Error(`DB.getImageFiles: ${error.message}`);
+    return data || [];
+  },
+
+  async getImageBoardLayouts() {
+    const { data, error } = await supabaseClient
+      .from('image_board_layouts')
+      .select('file_id, x, y, width, height, updated_at')
+      .eq('user_id', this._uid());
+
+    if (error) throw new Error(`DB.getImageBoardLayouts: ${error.message}`);
+    return data || [];
+  },
+
+  async upsertImageBoardLayouts(layouts) {
+    if (!layouts || layouts.length === 0) return [];
+    const userId = this._uid();
+    const rows = layouts.map(({ file_id, x, y, width, height }) => ({
+      file_id,
+      user_id: userId,
+      x,
+      y,
+      width,
+      height,
+      updated_at: new Date().toISOString(),
+    }));
+    const { data, error } = await supabaseClient
+      .from('image_board_layouts')
+      .upsert(rows, { onConflict: 'file_id' })
+      .select('file_id, x, y, width, height, updated_at');
+
+    if (error) throw new Error(`DB.upsertImageBoardLayouts: ${error.message}`);
+    return data || [];
+  },
+
   async deleteFile(id) {
     const { error } = await supabaseClient
       .from('files')
